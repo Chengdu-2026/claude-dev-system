@@ -8,6 +8,7 @@ import {
   checkPlausibility,
   summarize,
   sachbezug,
+  fuelCost,
   analyze,
   round2,
   DEFAULT_SACHBEZUG,
@@ -153,6 +154,35 @@ test('analyze: parse errors short-circuit and mark result not ok', () => {
   assert.equal(res.ok, false);
   assert.equal(res.parseErrors.length, 1);
   assert.equal(res.issues.length, 0); // checks skipped when parsing failed
+});
+
+test('fuelCost rechnet Liter und Kosten korrekt', () => {
+  // 1000 km, 6.5 l/100km, 1.60 €/l → 65 l → 104 €
+  assert.deepEqual(fuelCost(1000, 6.5, 1.6), { liters: 65, cost: 104 });
+  // 0 km → 0
+  assert.deepEqual(fuelCost(0, 6.5, 1.6), { liters: 0, cost: 0 });
+});
+
+test('fuelCost ist robust gegen ungültige/negative Werte', () => {
+  assert.deepEqual(fuelCost(-100, 6, 1.6), { liters: 0, cost: 0 });
+  assert.deepEqual(fuelCost(500, 'x', 1.6), { liters: 0, cost: 0 });
+  assert.deepEqual(fuelCost(500, 6, null), { liters: 30, cost: 0 });
+});
+
+test('analyze liefert Treibstoffkosten inkl. beruflich/privat-Aufteilung', () => {
+  const raw = [
+    { date: '2026-01-01', odoStart: 0, odoEnd: 800, purpose: 'business' },
+    { date: '2026-01-02', odoStart: 800, odoEnd: 1000, purpose: 'private' },
+  ];
+  const res = analyze(raw, { consumption: 5, pricePerLiter: 1.5, fuelType: 'diesel' });
+  assert.equal(res.fuel.total.cost, round2((1000 / 100) * 5 * 1.5)); // 75
+  assert.equal(res.fuel.business.cost, round2((800 / 100) * 5 * 1.5)); // 60
+  assert.equal(res.fuel.private.cost, round2((200 / 100) * 5 * 1.5)); // 15
+});
+
+test('analyze: ohne Verbrauch/Preis bleibt fuel null', () => {
+  const res = analyze([{ date: '2026-01-01', odoStart: 0, odoEnd: 100, purpose: 'business' }]);
+  assert.equal(res.fuel, null);
 });
 
 test('round2 avoids floating point noise', () => {

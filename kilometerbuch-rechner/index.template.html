@@ -126,6 +126,24 @@
     </div>
 
     <div class="panel">
+      <h2>Treibstoff (für Kostenrechnung)</h2>
+      <div class="grid">
+        <div>
+          <label for="fuelType">Kraftstoff</label>
+          <select id="fuelType"><option value="diesel">Diesel</option><option value="petrol">Benzin</option></select>
+        </div>
+        <div>
+          <label for="consumption">Ø Verbrauch (l/100 km)</label>
+          <input id="consumption" type="number" inputmode="decimal" min="0" step="0.1" value="6.5" />
+        </div>
+        <div>
+          <label for="pricePerLiter">Preis (€/Liter)</label>
+          <input id="pricePerLiter" type="number" inputmode="decimal" min="0" step="0.01" value="1.60" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
       <h2>Fahrtenbuch</h2>
       <div class="tablewrap">
         <table id="grid">
@@ -224,6 +242,16 @@
           Richtwerte laut Sachbezugswerteverordnung — im Zweifel Steuerberatung.</p>
         </div>` : `<p class="note">Bruttolistenpreis eingeben, um den Sachbezug zu berechnen.</p>`;
 
+      const f = res.fuel;
+      const fuelPanel = f ? `
+        <div class="panel">
+          <h2>Treibstoffkosten</h2>
+          <div class="sb-line"><span>Gesamt (${f.total.liters.toLocaleString('de-AT')} l)</span><span class="val">${eur(f.total.cost)}</span></div>
+          <div class="sb-line"><span>Beruflich</span><span class="val">${eur(f.business.cost)}</span></div>
+          <div class="sb-line"><span>Privat + Arbeitsweg</span><span class="val">${eur(f.private.cost)}</span></div>
+          <p class="note">${f.fuelType === 'petrol' ? 'Benzin' : 'Diesel'} · ${f.consumption} l/100 km · ${eur(f.pricePerLiter)}/l. Der berufliche Anteil ist typischerweise als Betriebsausgabe/Werbungskosten relevant.</p>
+        </div>` : '';
+
       resultsEl.innerHTML = `
         <div class="panel">
           <div class="verdict">
@@ -238,6 +266,7 @@
           </div>
         </div>
         ${sbPanel}
+        ${fuelPanel}
         <div class="panel">
           <h2>Prüfergebnis${issueList ? '' : ' — sauber'}</h2>
           ${issueList ? `<ul class="issues">${issueList}</ul>` : '<p class="muted">Keine Beanstandungen. Lückenlose Kette, korrekte Chronologie, plausible Distanzen.</p>'}
@@ -254,6 +283,9 @@
         listPrice: Number(document.getElementById('listPrice').value),
         co2: Number(document.getElementById('co2').value),
         sachbezugCfg: { co2Threshold: Number(document.getElementById('co2Threshold').value) },
+        fuelType: document.getElementById('fuelType').value,
+        consumption: Number(document.getElementById('consumption').value),
+        pricePerLiter: Number(document.getElementById('pricePerLiter').value),
       });
       render(res);
     }
@@ -270,6 +302,11 @@
     document.getElementById('clearAll').addEventListener('click', () => { rowsEl.innerHTML = ''; resultsEl.innerHTML = ''; });
     document.getElementById('loadSample').addEventListener('click', () => { rowsEl.innerHTML = ''; SAMPLE.forEach(addRow); run(); });
     document.getElementById('calc').addEventListener('click', run);
+    document.getElementById('fuelType').addEventListener('change', (e) => {
+      // Beim Kraftstoffwechsel den Richtpreis vorschlagen (bleibt editierbar).
+      document.getElementById('pricePerLiter').value = e.target.value === 'petrol' ? '1.75' : '1.60';
+      run();
+    });
 
     SAMPLE.forEach(addRow);
     run();

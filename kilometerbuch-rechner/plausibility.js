@@ -211,6 +211,25 @@ export function sachbezug(listPrice, co2, privateKmPerYear, cfg = {}) {
   };
 }
 
+/** Kraftstoffart und grobe Durchschnittspreise (€/Liter, AT-Richtwerte 2025) — editierbar. */
+export const FUEL_TYPES = {
+  diesel: { label: 'Diesel', pricePerLiter: 1.6 },
+  petrol: { label: 'Benzin', pricePerLiter: 1.75 },
+};
+
+/**
+ * Treibstoffkosten aus gefahrenen km, Durchschnittsverbrauch und Literpreis.
+ * @param {number} km             gefahrene Kilometer
+ * @param {number} litersPer100km Durchschnittsverbrauch (l/100 km)
+ * @param {number} pricePerLiter  Preis pro Liter (€)
+ * @returns {{ liters: number, cost: number }}
+ */
+export function fuelCost(km, litersPer100km, pricePerLiter) {
+  const safe = (n) => (isFiniteNumber(n) && n > 0 ? n : 0);
+  const liters = (safe(km) / 100) * safe(litersPer100km);
+  return { liters: round2(liters), cost: round2(liters * safe(pricePerLiter)) };
+}
+
 /**
  * End-to-end: parse raw rows, run checks, summarize, and (if vehicle data given) compute
  * Sachbezug. Projects the observed private km to a full year based on months covered.
@@ -238,6 +257,21 @@ export function analyze(rawEntries, vehicle = {}) {
     sb = sachbezug(vehicle.listPrice, Number(vehicle.co2 ?? 0), projectedPrivateKmPerYear, vehicle.sachbezugCfg);
   }
 
+  // Treibstoffkosten (optional): Gesamt + Aufteilung nach beruflich/privat.
+  let fuel = null;
+  const consumption = Number(vehicle.consumption);
+  const pricePerLiter = Number(vehicle.pricePerLiter);
+  if (isFiniteNumber(consumption) && consumption > 0 && isFiniteNumber(pricePerLiter) && pricePerLiter > 0) {
+    fuel = {
+      fuelType: vehicle.fuelType ?? 'diesel',
+      consumption,
+      pricePerLiter,
+      total: fuelCost(summary.total, consumption, pricePerLiter),
+      business: fuelCost(summary.business, consumption, pricePerLiter),
+      private: fuelCost(summary.privateShare, consumption, pricePerLiter),
+    };
+  }
+
   const hasErrors = parseErrors.length > 0 || issues.some((i) => i.severity === SEVERITY.ERROR);
 
   return {
@@ -247,6 +281,7 @@ export function analyze(rawEntries, vehicle = {}) {
     summary,
     projectedPrivateKmPerYear: round2(projectedPrivateKmPerYear),
     sachbezug: sb,
+    fuel,
   };
 }
 

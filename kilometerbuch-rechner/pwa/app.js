@@ -2,7 +2,7 @@
 // Belege (mit Foto) liegen in IndexedDB, Fahrzeug/Aufteilungen in localStorage.
 // Reine Rechenlogik kommt aus ./lib/ (identisch mit den getesteten Modulen im Projektwurzel).
 
-import { sachbezug } from './lib/plausibility.js';
+import { sachbezug, fuelCost, FUEL_TYPES } from './lib/plausibility.js';
 import { reconstruct, ANCHOR_KINDS } from './lib/reconstruct.js';
 import { extractReceiptFields } from './lib/ocr-parse.js';
 
@@ -31,7 +31,10 @@ const dbDel = async (id) => reqP((await objStore('readwrite')).delete(id));
 const lsGet = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const lsSet = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
-const vehicle = lsGet('kmbuch.vehicle', { listPrice: 42000, co2: 130, co2Threshold: 126 });
+const vehicle = lsGet('kmbuch.vehicle', {
+  listPrice: 42000, co2: 130, co2Threshold: 126,
+  fuelType: 'diesel', consumption: 6.5, pricePerLiter: FUEL_TYPES.diesel.pricePerLiter,
+});
 let splits = lsGet('kmbuch.splits', {}); // key "fromDate|toDate" → { business, private }
 
 // ---------- Zustand ----------
@@ -244,6 +247,8 @@ function renderBuch() {
   const res = reconstruct(asRawAnchors());
   const el = sections.buch;
 
+  const fuelOpts = Object.entries(FUEL_TYPES)
+    .map(([k, v]) => `<option value="${k}" ${k === vehicle.fuelType ? 'selected' : ''}>${v.label}</option>`).join('');
   const vehiclePanel = `
     <div class="panel">
       <h2>Fahrzeug (für Sachbezug)</h2>
@@ -251,6 +256,14 @@ function renderBuch() {
         <div class="field"><label>Bruttolistenpreis €</label><input type="number" inputmode="numeric" id="v-price" value="${vehicle.listPrice}"></div>
         <div class="field"><label>CO₂ g/km</label><input type="number" inputmode="numeric" id="v-co2" value="${vehicle.co2}"></div>
         <div class="field"><label>CO₂-Grenzwert</label><input type="number" inputmode="numeric" id="v-thr" value="${vehicle.co2Threshold}"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Treibstoff (für Kostenrechnung)</h2>
+      <div class="grid3">
+        <div class="field"><label>Kraftstoff</label><select id="v-fuel">${fuelOpts}</select></div>
+        <div class="field"><label>Ø Verbrauch l/100km</label><input type="number" inputmode="decimal" step="0.1" id="v-cons" value="${vehicle.consumption}"></div>
+        <div class="field"><label>Preis €/Liter</label><input type="number" inputmode="decimal" step="0.01" id="v-lprice" value="${vehicle.pricePerLiter}"></div>
       </div>
     </div>`;
 
@@ -288,11 +301,22 @@ function renderBuch() {
 }
 
 function bindVehicle() {
-  const bind = (id, key) => {
+  const recompute = () => { lsSet('kmbuch.vehicle', vehicle); const r = reconstruct(asRawAnchors()); if (r.segments.length) recomputeBuch(r); };
+  const bindNum = (id, key) => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('input', () => { vehicle[key] = Number(el.value); lsSet('kmbuch.vehicle', vehicle); const r = reconstruct(asRawAnchors()); if (r.segments.length) recomputeBuch(r); });
+    if (el) el.addEventListener('input', () => { vehicle[key] = Number(el.value); recompute(); });
   };
-  bind('v-price', 'listPrice'); bind('v-co2', 'co2'); bind('v-thr', 'co2Threshold');
+  bindNum('v-price', 'listPrice'); bindNum('v-co2', 'co2'); bindNum('v-thr', 'co2Threshold');
+  bindNum('v-cons', 'consumption'); bindNum('v-lprice', 'pricePerLiter');
+
+  const fuelSel = document.getElementById('v-fuel');
+  if (fuelSel) fuelSel.addEventListener('change', () => {
+    vehicle.fuelType = fuelSel.value;
+    // Beim Wechsel den Richtpreis vorschlagen (bleibt editierbar).
+    const def = FUEL_TYPES[fuelSel.value]?.pricePerLiter;
+    if (def != null) { vehicle.pricePerLiter = def; const lp = document.getElementById('v-lprice'); if (lp) lp.value = String(def); }
+    recompute();
+  });
 }
 
 function saveSplit(segEl) {
@@ -326,11 +350,24 @@ function recomputeBuch(res) {
   const sharePct = totalAllocated > 0 ? Math.round((priv / totalAllocated) * 100) : 0;
   const tierLabel = { electric: 'Elektro (0 %)', low: '1,5 %-Stufe', high: '2 %-Stufe' };
 
+  // Treibstoffkosten aus Verbrauch × Preis.
+  const cons = Number(vehicle.consumption), lprice = Number(vehicle.pricePerLiter);
+  const hasFuel = cons > 0 && lprice > 0;
+  const fTotal = fuelCost(totalAllocated, cons, lprice);
+  const fBiz = fuelCost(biz, cons, lprice);
+  const fPriv = fuelCost(priv, cons, lprice);
+
   document.getElementById('buch-result').innerHTML = `
     <div class="cards" style="margin-bottom:12px">
       <div class="card"><div class="k">beruflich</div><div class="v">${nfInt(biz)} km</div></div>
       <div class="card"><div class="k">privat + Arbeitsweg</div><div class="v">${nfInt(priv)} km <span style="font-size:13px;color:var(--muted)">${sharePct}%</span></div></div>
     </div>
+    ${hasFuel ? `
+      <div class="sb-line"><span>Treibstoff gesamt</span><span class="val">${nfInt(Math.round(fTotal.liters))} l · ${eur(fTotal.cost)}</span></div>
+      <div class="sb-line"><span>davon beruflich</span><span class="val">${eur(fBiz.cost)}</span></div>
+      <div class="sb-line"><span>davon privat + Arbeitsweg</span><span class="val">${eur(fPriv.cost)}</span></div>
+      <p class="note">${FUEL_TYPES[vehicle.fuelType]?.label || 'Treibstoff'} · ${cons} l/100 km · ${eur(lprice)}/l. Der berufliche Anteil ist typischerweise als Betriebsausgabe/Werbungskosten relevant.</p>
+    ` : ''}
     ${sb ? `
       <div class="sb-line"><span>Stufe</span><span class="val">${tierLabel[sb.tier]}</span></div>
       <div class="sb-line"><span>Voller Sachbezug</span><span class="val">${eur(sb.fullMonthly)} / Monat</span></div>

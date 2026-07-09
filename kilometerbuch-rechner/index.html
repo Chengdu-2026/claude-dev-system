@@ -126,6 +126,24 @@
     </div>
 
     <div class="panel">
+      <h2>Treibstoff (für Kostenrechnung)</h2>
+      <div class="grid">
+        <div>
+          <label for="fuelType">Kraftstoff</label>
+          <select id="fuelType"><option value="diesel">Diesel</option><option value="petrol">Benzin</option></select>
+        </div>
+        <div>
+          <label for="consumption">Ø Verbrauch (l/100 km)</label>
+          <input id="consumption" type="number" inputmode="decimal" min="0" step="0.1" value="6.5" />
+        </div>
+        <div>
+          <label for="pricePerLiter">Preis (€/Liter)</label>
+          <input id="pricePerLiter" type="number" inputmode="decimal" min="0" step="0.01" value="1.60" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
       <h2>Fahrtenbuch</h2>
       <div class="tablewrap">
         <table id="grid">
@@ -363,6 +381,25 @@ function sachbezug(listPrice, co2, privateKmPerYear, cfg = {}) {
   };
 }
 
+/** Kraftstoffart und grobe Durchschnittspreise (€/Liter, AT-Richtwerte 2025) — editierbar. */
+const FUEL_TYPES = {
+  diesel: { label: 'Diesel', pricePerLiter: 1.6 },
+  petrol: { label: 'Benzin', pricePerLiter: 1.75 },
+};
+
+/**
+ * Treibstoffkosten aus gefahrenen km, Durchschnittsverbrauch und Literpreis.
+ * @param {number} km             gefahrene Kilometer
+ * @param {number} litersPer100km Durchschnittsverbrauch (l/100 km)
+ * @param {number} pricePerLiter  Preis pro Liter (€)
+ * @returns {{ liters: number, cost: number }}
+ */
+function fuelCost(km, litersPer100km, pricePerLiter) {
+  const safe = (n) => (isFiniteNumber(n) && n > 0 ? n : 0);
+  const liters = (safe(km) / 100) * safe(litersPer100km);
+  return { liters: round2(liters), cost: round2(liters * safe(pricePerLiter)) };
+}
+
 /**
  * End-to-end: parse raw rows, run checks, summarize, and (if vehicle data given) compute
  * Sachbezug. Projects the observed private km to a full year based on months covered.
@@ -390,6 +427,21 @@ function analyze(rawEntries, vehicle = {}) {
     sb = sachbezug(vehicle.listPrice, Number(vehicle.co2 ?? 0), projectedPrivateKmPerYear, vehicle.sachbezugCfg);
   }
 
+  // Treibstoffkosten (optional): Gesamt + Aufteilung nach beruflich/privat.
+  let fuel = null;
+  const consumption = Number(vehicle.consumption);
+  const pricePerLiter = Number(vehicle.pricePerLiter);
+  if (isFiniteNumber(consumption) && consumption > 0 && isFiniteNumber(pricePerLiter) && pricePerLiter > 0) {
+    fuel = {
+      fuelType: vehicle.fuelType ?? 'diesel',
+      consumption,
+      pricePerLiter,
+      total: fuelCost(summary.total, consumption, pricePerLiter),
+      business: fuelCost(summary.business, consumption, pricePerLiter),
+      private: fuelCost(summary.privateShare, consumption, pricePerLiter),
+    };
+  }
+
   const hasErrors = parseErrors.length > 0 || issues.some((i) => i.severity === SEVERITY.ERROR);
 
   return {
@@ -399,6 +451,7 @@ function analyze(rawEntries, vehicle = {}) {
     summary,
     projectedPrivateKmPerYear: round2(projectedPrivateKmPerYear),
     sachbezug: sb,
+    fuel,
   };
 }
 
@@ -474,6 +527,16 @@ function analyze(rawEntries, vehicle = {}) {
           Richtwerte laut Sachbezugswerteverordnung — im Zweifel Steuerberatung.</p>
         </div>` : `<p class="note">Bruttolistenpreis eingeben, um den Sachbezug zu berechnen.</p>`;
 
+      const f = res.fuel;
+      const fuelPanel = f ? `
+        <div class="panel">
+          <h2>Treibstoffkosten</h2>
+          <div class="sb-line"><span>Gesamt (${f.total.liters.toLocaleString('de-AT')} l)</span><span class="val">${eur(f.total.cost)}</span></div>
+          <div class="sb-line"><span>Beruflich</span><span class="val">${eur(f.business.cost)}</span></div>
+          <div class="sb-line"><span>Privat + Arbeitsweg</span><span class="val">${eur(f.private.cost)}</span></div>
+          <p class="note">${f.fuelType === 'petrol' ? 'Benzin' : 'Diesel'} · ${f.consumption} l/100 km · ${eur(f.pricePerLiter)}/l. Der berufliche Anteil ist typischerweise als Betriebsausgabe/Werbungskosten relevant.</p>
+        </div>` : '';
+
       resultsEl.innerHTML = `
         <div class="panel">
           <div class="verdict">
@@ -488,6 +551,7 @@ function analyze(rawEntries, vehicle = {}) {
           </div>
         </div>
         ${sbPanel}
+        ${fuelPanel}
         <div class="panel">
           <h2>Prüfergebnis${issueList ? '' : ' — sauber'}</h2>
           ${issueList ? `<ul class="issues">${issueList}</ul>` : '<p class="muted">Keine Beanstandungen. Lückenlose Kette, korrekte Chronologie, plausible Distanzen.</p>'}
@@ -504,6 +568,9 @@ function analyze(rawEntries, vehicle = {}) {
         listPrice: Number(document.getElementById('listPrice').value),
         co2: Number(document.getElementById('co2').value),
         sachbezugCfg: { co2Threshold: Number(document.getElementById('co2Threshold').value) },
+        fuelType: document.getElementById('fuelType').value,
+        consumption: Number(document.getElementById('consumption').value),
+        pricePerLiter: Number(document.getElementById('pricePerLiter').value),
       });
       render(res);
     }
@@ -520,6 +587,11 @@ function analyze(rawEntries, vehicle = {}) {
     document.getElementById('clearAll').addEventListener('click', () => { rowsEl.innerHTML = ''; resultsEl.innerHTML = ''; });
     document.getElementById('loadSample').addEventListener('click', () => { rowsEl.innerHTML = ''; SAMPLE.forEach(addRow); run(); });
     document.getElementById('calc').addEventListener('click', run);
+    document.getElementById('fuelType').addEventListener('change', (e) => {
+      // Beim Kraftstoffwechsel den Richtpreis vorschlagen (bleibt editierbar).
+      document.getElementById('pricePerLiter').value = e.target.value === 'petrol' ? '1.75' : '1.60';
+      run();
+    });
 
     SAMPLE.forEach(addRow);
     run();
