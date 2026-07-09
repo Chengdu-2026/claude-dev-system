@@ -1,0 +1,48 @@
+name: Deploy Kilometerbuch PWA to GitHub Pages
+
+on:
+  push:
+    branches: ["claude/kilometer-buch-plausibilitaets-rechner-70lwgm"]
+    paths:
+      - "kilometerbuch-rechner/**"
+      - ".github/workflows/deploy-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Erzeugt pwa/lib/ aus den getesteten Kernmodulen (und die single-file index.html).
+      - name: Build
+        working-directory: kilometerbuch-rechner
+        run: node build.js
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      # Nur den PWA-Ordner ausliefern → App liegt am Site-Root.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: kilometerbuch-rechner/pwa
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
