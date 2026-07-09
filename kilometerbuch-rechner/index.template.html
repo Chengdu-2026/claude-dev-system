@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <title>Kilometerbuch Plausibilitäts-Rechner</title>
+  <!-- Single-file build — funktioniert offline & am Handy ohne Server. Quelle: plausibility.js, erzeugt via build.js. -->
+  <style>
+    :root {
+      --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --border: #2a2f3a;
+      --text: #e6e9ef; --muted: #9aa3b2; --accent: #4f9dff;
+      --error: #ff6b6b; --warn: #ffb454; --info: #6fb2ff; --ok: #4cd07d;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f6f8; --panel: #ffffff; --panel2: #f0f2f5; --border: #d9dde3;
+        --text: #1b1f27; --muted: #5b6472; --accent: #1f6fe5;
+        --error: #d13b3b; --warn: #b8730c; --info: #1f6fe5; --ok: #1f9d57;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 14px 80px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 14px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select, button { font: inherit; color: var(--text); }
+    input, select {
+      width: 100%; background: var(--panel2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px; min-height: 44px;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+
+    /* ---- Desktop: klassische Tabelle ---- */
+    table { width: 100%; border-collapse: collapse; }
+    .tablewrap { overflow-x: auto; }
+    thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; text-align: left; padding: 6px; white-space: nowrap; }
+    tbody td { padding: 5px 6px; vertical-align: middle; }
+    td .lbl { display: none; }
+    td input, td select { min-width: 92px; }
+    td.route input { min-width: 120px; }
+    tr.rowerr td { background: color-mix(in srgb, var(--error) 12%, transparent); }
+    .delcell { text-align: right; }
+
+    /* ---- Mobil (< 720px): jede Fahrt als gestapelte Karte ---- */
+    @media (max-width: 720px) {
+      thead { display: none; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      tbody tr {
+        border: 1px solid var(--border); border-radius: 10px; padding: 8px;
+        margin-bottom: 12px; background: var(--panel2);
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      }
+      tbody td { padding: 0; }
+      td .lbl { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+      td.f-dist { align-self: end; }
+      td.date, td.purpose, td.note, td.delcell { grid-column: 1 / -1; }
+      td input, td select { min-width: 0; width: 100%; }
+      tr.rowerr { outline: 2px solid var(--error); }
+      tr.rowerr td { background: transparent; }
+    }
+
+    .btnrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    button {
+      background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 11px 16px; min-height: 44px; cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.danger:hover { border-color: var(--error); color: var(--error); }
+    #calc { flex: 1 1 100%; }
+    @media (min-width: 560px) { #calc { flex: 0 0 auto; } }
+
+    .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .card .k { font-size: 12px; color: var(--muted); }
+    .card .v { font-size: 20px; font-weight: 700; margin-top: 2px; }
+    .card .v small { font-size: 13px; font-weight: 500; color: var(--muted); }
+    .issues { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .issue { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); }
+    .issue .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; flex: 0 0 auto; }
+    .issue.error .tag { background: color-mix(in srgb, var(--error) 20%, transparent); color: var(--error); }
+    .issue.warn .tag { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+    .issue.info .tag { background: color-mix(in srgb, var(--info) 20%, transparent); color: var(--info); }
+    .verdict { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
+    .dot.ok { background: var(--ok); } .dot.bad { background: var(--error); }
+    .muted { color: var(--muted); }
+    .note { font-size: 12px; color: var(--muted); margin-top: 12px; }
+    .sb-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .sb-line:last-child { border-bottom: none; }
+    .sb-line .val { font-weight: 600; text-align: right; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Kilometerbuch Plausibilitäts-Rechner</h1>
+    <p class="sub">Prüft ein Fahrtenbuch auf Lückenlosigkeit &amp; Konsistenz und berechnet den
+      österreichischen Sachbezug aus dem Privatanteil. Läuft komplett lokal — keine Daten verlassen dein Gerät.</p>
+
+    <div class="panel">
+      <h2>Fahrzeug (für Sachbezug)</h2>
+      <div class="grid">
+        <div>
+          <label for="listPrice">Bruttolistenpreis (€)</label>
+          <input id="listPrice" type="number" inputmode="numeric" min="0" step="100" value="42000" />
+        </div>
+        <div>
+          <label for="co2">CO₂ (g/km, WLTP) — 0 = Elektro</label>
+          <input id="co2" type="number" inputmode="numeric" min="0" step="1" value="130" />
+        </div>
+        <div>
+          <label for="co2Threshold">CO₂-Grenzwert (Erstzulassungsjahr)</label>
+          <input id="co2Threshold" type="number" inputmode="numeric" min="0" step="1" value="126" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Fahrtenbuch</h2>
+      <div class="tablewrap">
+        <table id="grid">
+          <thead>
+            <tr>
+              <th>Datum</th><th>km Start</th><th>km Ende</th><th>Distanz</th>
+              <th>Zweck</th><th>Von</th><th>Nach</th><th>Notiz</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="btnrow">
+        <button id="addRow">+ Zeile</button>
+        <button id="loadSample">Beispiel laden</button>
+        <button id="clearAll" class="danger">Leeren</button>
+        <button id="calc" class="primary">Plausibilität prüfen</button>
+      </div>
+    </div>
+
+    <div id="results"></div>
+  </div>
+
+  <script type="module">
+/*__PLAUSIBILITY_CORE__*/
+
+    const rowsEl = document.getElementById('rows');
+    const resultsEl = document.getElementById('results');
+    const eur = (n) => n.toLocaleString('de-AT', { style: 'currency', currency: 'EUR' });
+    const km = (n) => `${round2(n).toLocaleString('de-AT')} km`;
+
+    function purposeOptions(selected) {
+      return Object.entries(PURPOSES)
+        .map(([k, v]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${v.label}</option>`)
+        .join('');
+    }
+
+    function addRow(data = {}) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="date"><span class="lbl">Datum</span><input type="date" class="f-date" value="${data.date ?? ''}"></td>
+        <td><span class="lbl">km Start</span><input type="number" inputmode="numeric" class="f-odoStart" step="1" value="${data.odoStart ?? ''}"></td>
+        <td><span class="lbl">km Ende</span><input type="number" inputmode="numeric" class="f-odoEnd" step="1" value="${data.odoEnd ?? ''}"></td>
+        <td class="f-dist muted"><span class="lbl">Distanz</span><span class="dist-val">—</span></td>
+        <td class="purpose"><span class="lbl">Zweck</span><select class="f-purpose">${purposeOptions(data.purpose ?? 'business')}</select></td>
+        <td class="route"><span class="lbl">Von</span><input class="f-from" value="${data.from ?? ''}"></td>
+        <td class="route"><span class="lbl">Nach</span><input class="f-to" value="${data.to ?? ''}"></td>
+        <td class="note route"><span class="lbl">Notiz</span><input class="f-note" value="${data.note ?? ''}"></td>
+        <td class="delcell"><button class="danger f-del" title="Zeile löschen">Zeile löschen ✕</button></td>`;
+      rowsEl.appendChild(tr);
+      const upd = () => {
+        const s = Number(tr.querySelector('.f-odoStart').value);
+        const e = Number(tr.querySelector('.f-odoEnd').value);
+        const d = e - s;
+        tr.querySelector('.dist-val').textContent = Number.isFinite(d) && (s || e) ? `${d} km` : '—';
+      };
+      tr.querySelector('.f-odoStart').addEventListener('input', upd);
+      tr.querySelector('.f-odoEnd').addEventListener('input', upd);
+      tr.querySelector('.f-del').addEventListener('click', () => tr.remove());
+      upd();
+    }
+
+    function readRows() {
+      return [...rowsEl.querySelectorAll('tr')].map((tr) => ({
+        date: tr.querySelector('.f-date').value,
+        odoStart: tr.querySelector('.f-odoStart').value,
+        odoEnd: tr.querySelector('.f-odoEnd').value,
+        purpose: tr.querySelector('.f-purpose').value,
+        from: tr.querySelector('.f-from').value,
+        to: tr.querySelector('.f-to').value,
+        note: tr.querySelector('.f-note').value,
+      }));
+    }
+
+    function render(res) {
+      const s = res.summary;
+      const parseErrs = res.parseErrors.map((e) => `<li class="issue error"><span class="tag">Eingabe</span><span>${e}</span></li>`).join('');
+      const rank = { error: 0, warn: 1, info: 2 };
+      const issues = res.issues
+        .slice().sort((a, b) => rank[a.severity] - rank[b.severity])
+        .map((i) => `<li class="issue ${i.severity}"><span class="tag">${i.severity}</span><span>${i.message}</span></li>`)
+        .join('');
+      const issueList = parseErrs + issues;
+
+      const sb = res.sachbezug;
+      const tierLabel = { electric: 'Elektro (0 %)', low: '1,5 %-Stufe', high: '2 %-Stufe' };
+      const sbPanel = sb ? `
+        <div class="panel">
+          <h2>Sachbezug (Österreich)</h2>
+          <div class="sb-line"><span>Stufe</span><span class="val">${tierLabel[sb.tier]}</span></div>
+          <div class="sb-line"><span>Voller Sachbezug</span><span class="val">${eur(sb.fullMonthly)} / Monat</span></div>
+          <div class="sb-line"><span>Halber Sachbezug (≤ ${sb.halfTierMaxPrivateKmPerYear.toLocaleString('de-AT')} km/Jahr privat)</span><span class="val">${sb.halfEligible ? 'anwendbar' : 'nicht anwendbar'}</span></div>
+          <div class="sb-line"><span><strong>Sachbezug effektiv</strong></span><span class="val">${eur(sb.monthly)} / Monat · ${eur(sb.yearly)} / Jahr</span></div>
+          <p class="note">Hochgerechneter Privatanteil: ${km(res.projectedPrivateKmPerYear)}/Jahr (aus ${s.monthsCovered || 0} erfassten Monaten).
+          CO₂-Vergleich: ${document.getElementById('co2').value} g/km gegen Grenzwert ${sb.co2Threshold} g/km.
+          Richtwerte laut Sachbezugswerteverordnung — im Zweifel Steuerberatung.</p>
+        </div>` : `<p class="note">Bruttolistenpreis eingeben, um den Sachbezug zu berechnen.</p>`;
+
+      resultsEl.innerHTML = `
+        <div class="panel">
+          <div class="verdict">
+            <span class="dot ${res.ok ? 'ok' : 'bad'}"></span>
+            ${res.ok ? 'Fahrtenbuch ist plausibel — keine harten Fehler gefunden.' : 'Fahrtenbuch enthält Fehler — bitte korrigieren.'}
+          </div>
+          <div class="cards">
+            <div class="card"><div class="k">Gesamt</div><div class="v">${km(s.total)}</div></div>
+            <div class="card"><div class="k">Beruflich</div><div class="v">${km(s.business)}</div></div>
+            <div class="card"><div class="k">Privat + Arbeitsweg</div><div class="v">${km(s.privateShare)} <small>${s.privateSharePct}%</small></div></div>
+            <div class="card"><div class="k">Privat Ø / Monat</div><div class="v">${km(s.privateKmPerMonth)}</div></div>
+          </div>
+        </div>
+        ${sbPanel}
+        <div class="panel">
+          <h2>Prüfergebnis${issueList ? '' : ' — sauber'}</h2>
+          ${issueList ? `<ul class="issues">${issueList}</ul>` : '<p class="muted">Keine Beanstandungen. Lückenlose Kette, korrekte Chronologie, plausible Distanzen.</p>'}
+        </div>`;
+
+      rowsEl.querySelectorAll('tr').forEach((tr) => tr.classList.remove('rowerr'));
+      res.issues.filter((i) => i.severity === 'error' && i.index != null).forEach((i) => {
+        rowsEl.children[i.index]?.classList.add('rowerr');
+      });
+    }
+
+    function run() {
+      const res = analyze(readRows(), {
+        listPrice: Number(document.getElementById('listPrice').value),
+        co2: Number(document.getElementById('co2').value),
+        sachbezugCfg: { co2Threshold: Number(document.getElementById('co2Threshold').value) },
+      });
+      render(res);
+    }
+
+    const SAMPLE = [
+      { date: '2026-01-08', odoStart: 15200, odoEnd: 15423, purpose: 'business', from: 'Wien', to: 'Linz', note: 'Kundentermin' },
+      { date: '2026-01-08', odoStart: 15423, odoEnd: 15437, purpose: 'private', note: 'Einkauf' },
+      { date: '2026-01-12', odoStart: 15437, odoEnd: 15489, purpose: 'commute', from: 'Wohnung', to: 'Büro' },
+      { date: '2026-02-03', odoStart: 15489, odoEnd: 15712, purpose: 'business', from: 'Wien', to: 'Salzburg', note: 'Messe' },
+      { date: '2026-02-15', odoStart: 15712, odoEnd: 15760, purpose: 'private', note: 'Wochenende' },
+    ];
+
+    document.getElementById('addRow').addEventListener('click', () => addRow());
+    document.getElementById('clearAll').addEventListener('click', () => { rowsEl.innerHTML = ''; resultsEl.innerHTML = ''; });
+    document.getElementById('loadSample').addEventListener('click', () => { rowsEl.innerHTML = ''; SAMPLE.forEach(addRow); run(); });
+    document.getElementById('calc').addEventListener('click', run);
+
+    SAMPLE.forEach(addRow);
+    run();
+  </script>
+</body>
+</html>

@@ -3,37 +3,52 @@
 Prüft ein **Fahrtenbuch** (mileage logbook) auf Lückenlosigkeit und Konsistenz und berechnet
 den österreichischen **Sachbezug** (benefit-in-kind) aus dem Privatanteil.
 
-Komplett **abhängigkeitsfrei**: Die Kernlogik ist ein reines ES-Modul, die Oberfläche eine
-einzelne HTML-Datei. Kein Build, kein `npm install`. Alles läuft lokal — es verlassen keine
-Daten den Browser.
+Komplett **abhängigkeitsfrei**. Kein `npm install`. `index.html` ist ein **single-file
+Build** — komplett in sich geschlossen, damit es **ohne Server und am Handy** läuft. Alles
+läuft lokal — es verlassen keine Daten das Gerät.
 
 ```
 kilometerbuch-rechner/
-├── plausibility.js        # reine Kernlogik (Parsing, Checks, Aggregation, Sachbezug)
+├── plausibility.js        # reine Kernlogik (Parsing, Checks, Aggregation, Sachbezug) — Quelle
 ├── plausibility.test.js   # Unit-Tests (node --test)
-├── index.html             # eigenständige Oberfläche
+├── index.template.html    # UI-Vorlage mit Platzhalter für die Kernlogik
+├── build.js               # fügt plausibility.js in die Vorlage → index.html
+├── index.html             # ERZEUGT: eigenständige, handy-taugliche Oberfläche
 └── README.md
 ```
 
-## Benutzung
+## Am Handy benutzen (ohne Server)
 
-**Oberfläche:** `index.html` direkt im Browser öffnen (Doppelklick), oder lokal servieren, damit
-der ES-Modul-Import funktioniert:
+`index.html` ist eine einzige Datei mit eingebetteter Logik — sie braucht **keinen Server**:
+
+- **Datei aufs Handy bringen:** per E-Mail/Messenger/Cloud an dich selbst schicken, dann die
+  `index.html` mit dem Browser öffnen. Über „Zum Home-Bildschirm hinzufügen" liegt sie wie
+  eine App auf dem Startbildschirm.
+- **Oder online stellen:** die Datei auf GitHub Pages / Netlify Drop legen und die URL am
+  Handy öffnen.
+
+## Am Desktop benutzen
+
+`index.html` einfach doppelklicken — läuft direkt im Browser (kein Server nötig).
+
+## Ändern & neu bauen
+
+Logik wird **nur** in `plausibility.js` gepflegt (das ist die getestete Quelle). Danach die
+single-file `index.html` neu erzeugen:
 
 ```bash
 cd kilometerbuch-rechner
-python3 -m http.server 8000   # dann http://localhost:8000/ öffnen
+node build.js        # liest plausibility.js + index.template.html → schreibt index.html
 ```
 
-> Hinweis: Bei `file://` blockieren manche Browser ES-Modul-Importe (CORS). Dann den
-> lokalen Server nutzen.
-
-**Tests:**
+## Tests
 
 ```bash
 cd kilometerbuch-rechner
 node --test
 ```
+
+Erwartung: `# pass 16` / `# fail 0`.
 
 **Programmatisch:**
 

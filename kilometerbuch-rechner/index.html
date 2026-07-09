@@ -2,8 +2,10 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
   <title>Kilometerbuch Plausibilitäts-Rechner</title>
+  <!-- Single-file build — funktioniert offline & am Handy ohne Server. Quelle: plausibility.js, erzeugt via build.js. -->
   <style>
     :root {
       --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --border: #2a2f3a;
@@ -18,43 +20,70 @@
       }
     }
     * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0; background: var(--bg); color: var(--text);
-      font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
-    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
-    h1 { font-size: 24px; margin: 0 0 4px; }
-    .sub { color: var(--muted); margin: 0 0 24px; }
-    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 20px; }
-    .panel h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 14px; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 14px 80px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 14px; }
     .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     input, select, button { font: inherit; color: var(--text); }
     input, select {
       width: 100%; background: var(--panel2); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 10px;
+      border-radius: 8px; padding: 10px; min-height: 44px;
     }
     input:focus, select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+
+    /* ---- Desktop: klassische Tabelle ---- */
     table { width: 100%; border-collapse: collapse; }
     .tablewrap { overflow-x: auto; }
-    th, td { text-align: left; padding: 6px; white-space: nowrap; }
-    th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
-    td input, td select { padding: 6px 8px; min-width: 90px; }
+    thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; text-align: left; padding: 6px; white-space: nowrap; }
+    tbody td { padding: 5px 6px; vertical-align: middle; }
+    td .lbl { display: none; }
+    td input, td select { min-width: 92px; }
     td.route input { min-width: 120px; }
     tr.rowerr td { background: color-mix(in srgb, var(--error) 12%, transparent); }
+    .delcell { text-align: right; }
+
+    /* ---- Mobil (< 720px): jede Fahrt als gestapelte Karte ---- */
+    @media (max-width: 720px) {
+      thead { display: none; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      tbody tr {
+        border: 1px solid var(--border); border-radius: 10px; padding: 8px;
+        margin-bottom: 12px; background: var(--panel2);
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      }
+      tbody td { padding: 0; }
+      td .lbl { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+      td.f-dist { align-self: end; }
+      td.date, td.purpose, td.note, td.delcell { grid-column: 1 / -1; }
+      td input, td select { min-width: 0; width: 100%; }
+      tr.rowerr { outline: 2px solid var(--error); }
+      tr.rowerr td { background: transparent; }
+    }
+
     .btnrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
     button {
       background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
-      padding: 9px 14px; cursor: pointer;
+      padding: 11px 16px; min-height: 44px; cursor: pointer;
     }
     button:hover { border-color: var(--accent); }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
     button.danger:hover { border-color: var(--error); color: var(--error); }
-    button.iconbtn { padding: 6px 10px; }
-    .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+    #calc { flex: 1 1 100%; }
+    @media (min-width: 560px) { #calc { flex: 0 0 auto; } }
+
+    .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
     .card .k { font-size: 12px; color: var(--muted); }
-    .card .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
+    .card .v { font-size: 20px; font-weight: 700; margin-top: 2px; }
     .card .v small { font-size: 13px; font-weight: 500; color: var(--muted); }
     .issues { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
     .issue { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); }
@@ -62,37 +91,36 @@
     .issue.error .tag { background: color-mix(in srgb, var(--error) 20%, transparent); color: var(--error); }
     .issue.warn .tag { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
     .issue.info .tag { background: color-mix(in srgb, var(--info) 20%, transparent); color: var(--info); }
-    .verdict { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; margin-bottom: 14px; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .verdict { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
     .dot.ok { background: var(--ok); } .dot.bad { background: var(--error); }
     .muted { color: var(--muted); }
     .note { font-size: 12px; color: var(--muted); margin-top: 12px; }
-    .sb-line { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .sb-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
     .sb-line:last-child { border-bottom: none; }
-    .sb-line .val { font-weight: 600; }
-    a { color: var(--accent); }
+    .sb-line .val { font-weight: 600; text-align: right; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <h1>Kilometerbuch Plausibilitäts-Rechner</h1>
     <p class="sub">Prüft ein Fahrtenbuch auf Lückenlosigkeit &amp; Konsistenz und berechnet den
-      österreichischen Sachbezug aus dem Privatanteil. Läuft komplett lokal — keine Daten verlassen den Browser.</p>
+      österreichischen Sachbezug aus dem Privatanteil. Läuft komplett lokal — keine Daten verlassen dein Gerät.</p>
 
     <div class="panel">
       <h2>Fahrzeug (für Sachbezug)</h2>
       <div class="grid">
         <div>
           <label for="listPrice">Bruttolistenpreis (€)</label>
-          <input id="listPrice" type="number" min="0" step="100" value="42000" />
+          <input id="listPrice" type="number" inputmode="numeric" min="0" step="100" value="42000" />
         </div>
         <div>
           <label for="co2">CO₂ (g/km, WLTP) — 0 = Elektro</label>
-          <input id="co2" type="number" min="0" step="1" value="130" />
+          <input id="co2" type="number" inputmode="numeric" min="0" step="1" value="130" />
         </div>
         <div>
           <label for="co2Threshold">CO₂-Grenzwert (Erstzulassungsjahr)</label>
-          <input id="co2Threshold" type="number" min="0" step="1" value="126" />
+          <input id="co2Threshold" type="number" inputmode="numeric" min="0" step="1" value="126" />
         </div>
       </div>
     </div>
@@ -122,7 +150,257 @@
   </div>
 
   <script type="module">
-    import { analyze, PURPOSES, round2 } from './plausibility.js';
+// Kilometerbuch Plausibilitäts-Rechner — core logic (pure, dependency-free ES module)
+//
+// Validates a Fahrtenbuch (mileage logbook) for internal consistency and derives the
+// Austrian Sachbezug (benefit-in-kind) consequences of the private-use share.
+//
+// Everything here is a pure function of its inputs — no DOM, no I/O — so it is trivially
+// unit-testable (see plausibility.test.js) and reusable from the browser UI or Node.
+
+/**
+ * @typedef {Object} Entry
+ * @property {string} date     ISO date "YYYY-MM-DD"
+ * @property {number} odoStart odometer reading at trip start (km)
+ * @property {number} odoEnd   odometer reading at trip end (km)
+ * @property {'business'|'commute'|'private'} purpose
+ * @property {string} [from]
+ * @property {string} [to]
+ * @property {string} [note]
+ * @property {number} [km]     optional recorded distance; cross-checked against odo delta
+ */
+
+/** Trip purposes and how they count toward the private share. */
+const PURPOSES = {
+  business: { label: 'Beruflich', private: false },
+  // Commute (Wohnung–Arbeitsstätte) counts as a private trip for Sachbezug purposes.
+  commute: { label: 'Arbeitsweg', private: true },
+  private: { label: 'Privat', private: true },
+};
+
+/**
+ * Austrian Sachbezugswerteverordnung defaults. Values are configurable so the tool stays
+ * correct as thresholds change year to year (do not treat these as immutable law).
+ */
+const DEFAULT_SACHBEZUG = {
+  // Percentage of the vehicle's gross list price charged per month.
+  rateHigh: 0.02, // above the CO2 threshold
+  rateLow: 0.015, // at/below the CO2 threshold
+  rateZero: 0.0, // pure electric (0 g/km)
+  capHigh: 960, // €/month cap for the 2% tier
+  capLow: 720, // €/month cap for the 1.5% tier
+  // CO2 threshold (g/km, WLTP) for the year of first registration. 2025 default.
+  co2Threshold: 126,
+  // Half-tier: if the average private use stays at/below this, the Sachbezug halves.
+  halfTierMaxPrivateKmPerYear: 6000, // = 500 km/month
+};
+
+const SEVERITY = { ERROR: 'error', WARN: 'warn', INFO: 'info' };
+
+const isFiniteNumber = (n) => typeof n === 'number' && Number.isFinite(n);
+
+/** Round to 2 decimals without floating-point noise. */
+const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/**
+ * Normalise a raw entry (e.g. from a form) into a validated Entry, or return a parse error.
+ * @returns {{ entry: Entry|null, error: string|null }}
+ */
+function parseEntry(raw, index) {
+  const at = `Zeile ${index + 1}`;
+  const date = String(raw.date ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { entry: null, error: `${at}: ungültiges Datum "${raw.date}" (erwartet YYYY-MM-DD)` };
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return { entry: null, error: `${at}: Datum "${date}" existiert nicht` };
+
+  const odoStart = Number(raw.odoStart);
+  const odoEnd = Number(raw.odoEnd);
+  if (!isFiniteNumber(odoStart) || !isFiniteNumber(odoEnd)) return { entry: null, error: `${at}: Kilometerstände müssen Zahlen sein` };
+  if (odoStart < 0 || odoEnd < 0) return { entry: null, error: `${at}: Kilometerstände dürfen nicht negativ sein` };
+
+  const purpose = String(raw.purpose ?? '').trim();
+  if (!PURPOSES[purpose]) return { entry: null, error: `${at}: unbekannter Zweck "${raw.purpose}" (business | commute | private)` };
+
+  const km = raw.km === '' || raw.km == null ? undefined : Number(raw.km);
+  if (km !== undefined && !isFiniteNumber(km)) return { entry: null, error: `${at}: Distanz "${raw.km}" ist keine Zahl` };
+
+  return {
+    entry: {
+      date,
+      odoStart,
+      odoEnd,
+      purpose,
+      from: String(raw.from ?? '').trim(),
+      to: String(raw.to ?? '').trim(),
+      note: String(raw.note ?? '').trim(),
+      ...(km !== undefined ? { km } : {}),
+    },
+    error: null,
+  };
+}
+
+const distanceOf = (e) => e.odoEnd - e.odoStart;
+const monthKey = (isoDate) => isoDate.slice(0, 7); // "YYYY-MM"
+
+/**
+ * Run all plausibility checks against a chronologically-intended list of entries.
+ * Entries are evaluated in the given order (chronological order is itself a check).
+ * @param {Entry[]} entries
+ * @returns {{ severity: string, code: string, message: string, index: number|null }[]}
+ */
+function checkPlausibility(entries) {
+  const issues = [];
+  const push = (severity, code, message, index = null) => issues.push({ severity, code, message, index });
+
+  entries.forEach((e, i) => {
+    const dist = distanceOf(e);
+    const label = `Zeile ${i + 1} (${e.date})`;
+
+    // Per-trip distance sanity.
+    if (dist < 0) push(SEVERITY.ERROR, 'NEGATIVE_DISTANCE', `${label}: Endstand (${e.odoEnd}) liegt vor Startstand (${e.odoStart}).`, i);
+    else if (dist === 0) push(SEVERITY.WARN, 'ZERO_DISTANCE', `${label}: Fahrt mit 0 km — bitte prüfen.`, i);
+    else if (dist > 1500) push(SEVERITY.WARN, 'IMPLAUSIBLE_DISTANCE', `${label}: ${dist} km an einem Tag ist ungewöhnlich hoch.`, i);
+
+    // Recorded distance must match the odometer delta.
+    if (e.km !== undefined && Math.abs(e.km - dist) > 0.001) {
+      push(SEVERITY.ERROR, 'DISTANCE_MISMATCH', `${label}: eingetragene Distanz ${e.km} km ≠ Kilometerstand-Differenz ${dist} km.`, i);
+    }
+
+    // Missing route info weakens evidentiary value for the tax office.
+    if (PURPOSES[e.purpose] && !PURPOSES[e.purpose].private && (!e.from || !e.to)) {
+      push(SEVERITY.INFO, 'MISSING_ROUTE', `${label}: berufliche Fahrt ohne "von/nach" — für das Finanzamt empfohlen.`, i);
+    }
+
+    if (i > 0) {
+      const prev = entries[i - 1];
+      // Chronology.
+      if (e.date < prev.date) push(SEVERITY.ERROR, 'DATE_ORDER', `${label}: Datum liegt vor der Vorzeile (${prev.date}).`, i);
+      // Gapless odometer chain: this trip must start where the last one ended.
+      const gap = e.odoStart - prev.odoEnd;
+      if (gap > 0) push(SEVERITY.ERROR, 'ODO_GAP', `${label}: Lücke von ${gap} km — Startstand ${e.odoStart} ≠ vorheriger Endstand ${prev.odoEnd}. Fahrtenbuch muss lückenlos sein.`, i);
+      else if (gap < 0) push(SEVERITY.ERROR, 'ODO_OVERLAP', `${label}: Überlappung — Startstand ${e.odoStart} < vorheriger Endstand ${prev.odoEnd}. Kilometerstand kann nicht sinken.`, i);
+    }
+  });
+
+  // Heuristic: a log where every trip is a round multiple of 10 is a red flag for the
+  // tax office (looks estimated, not measured). Only meaningful with enough data.
+  const positive = entries.filter((e) => distanceOf(e) > 0);
+  if (positive.length >= 5 && positive.every((e) => distanceOf(e) % 10 === 0)) {
+    push(SEVERITY.WARN, 'ALL_ROUND_NUMBERS', `Alle ${positive.length} Fahrten sind glatte 10er-Werte — wirkt geschätzt statt gemessen.`);
+  }
+
+  return issues;
+}
+
+/**
+ * Aggregate totals and the monthly private breakdown.
+ * @param {Entry[]} entries
+ */
+function summarize(entries) {
+  const totals = { total: 0, business: 0, commute: 0, private: 0, privateShare: 0 };
+  const byMonth = new Map();
+
+  for (const e of entries) {
+    const dist = Math.max(0, distanceOf(e));
+    totals.total += dist;
+    totals[e.purpose] += dist;
+    if (PURPOSES[e.purpose].private) {
+      totals.privateShare += dist;
+      const k = monthKey(e.date);
+      byMonth.set(k, (byMonth.get(k) ?? 0) + dist);
+    }
+  }
+
+  const months = byMonth.size || 1;
+  const privateSharePct = totals.total > 0 ? (totals.privateShare / totals.total) * 100 : 0;
+
+  return {
+    total: round2(totals.total),
+    business: round2(totals.business),
+    commute: round2(totals.commute),
+    private: round2(totals.private),
+    privateShare: round2(totals.privateShare), // commute + private
+    privateSharePct: round2(privateSharePct),
+    monthsCovered: byMonth.size,
+    privateKmPerMonth: round2(totals.privateShare / months),
+    byMonth: Object.fromEntries([...byMonth.entries()].sort().map(([k, v]) => [k, round2(v)])),
+  };
+}
+
+/**
+ * Determine the Sachbezug tier and monthly amount.
+ * @param {number} listPrice   gross list price of the vehicle (€)
+ * @param {number} co2         CO2 emissions (g/km, WLTP); 0 = electric
+ * @param {number} privateKmPerYear projected annual private+commute km
+ * @param {object} [cfg]        overrides for DEFAULT_SACHBEZUG
+ */
+function sachbezug(listPrice, co2, privateKmPerYear, cfg = {}) {
+  const c = { ...DEFAULT_SACHBEZUG, ...cfg };
+
+  let rate, cap, tier;
+  if (co2 <= 0) {
+    rate = c.rateZero; cap = 0; tier = 'electric';
+  } else if (co2 <= c.co2Threshold) {
+    rate = c.rateLow; cap = c.capLow; tier = 'low';
+  } else {
+    rate = c.rateHigh; cap = c.capHigh; tier = 'high';
+  }
+
+  const full = tier === 'electric' ? 0 : Math.min(listPrice * rate, cap);
+  const halfEligible = tier !== 'electric' && privateKmPerYear <= c.halfTierMaxPrivateKmPerYear;
+  const monthly = halfEligible ? full / 2 : full;
+
+  return {
+    tier, // 'electric' | 'low' | 'high'
+    rate,
+    cap,
+    co2Threshold: c.co2Threshold,
+    fullMonthly: round2(full),
+    halfEligible,
+    halfTierMaxPrivateKmPerYear: c.halfTierMaxPrivateKmPerYear,
+    monthly: round2(monthly),
+    yearly: round2(monthly * 12),
+  };
+}
+
+/**
+ * End-to-end: parse raw rows, run checks, summarize, and (if vehicle data given) compute
+ * Sachbezug. Projects the observed private km to a full year based on months covered.
+ * @param {object[]} rawEntries
+ * @param {{ listPrice?: number, co2?: number, sachbezugCfg?: object }} [vehicle]
+ */
+function analyze(rawEntries, vehicle = {}) {
+  const parseErrors = [];
+  const entries = [];
+  rawEntries.forEach((raw, i) => {
+    const { entry, error } = parseEntry(raw, i);
+    if (error) parseErrors.push(error);
+    else entries.push(entry);
+  });
+
+  const issues = parseErrors.length ? [] : checkPlausibility(entries);
+  const summary = summarize(entries);
+
+  // Project to a full year: if only N months are logged, scale the private km up.
+  const months = summary.monthsCovered || 0;
+  const projectedPrivateKmPerYear = months > 0 ? (summary.privateShare / months) * 12 : summary.privateShare;
+
+  let sb = null;
+  if (isFiniteNumber(vehicle.listPrice) && vehicle.listPrice > 0) {
+    sb = sachbezug(vehicle.listPrice, Number(vehicle.co2 ?? 0), projectedPrivateKmPerYear, vehicle.sachbezugCfg);
+  }
+
+  const hasErrors = parseErrors.length > 0 || issues.some((i) => i.severity === SEVERITY.ERROR);
+
+  return {
+    ok: !hasErrors,
+    parseErrors,
+    issues,
+    summary,
+    projectedPrivateKmPerYear: round2(projectedPrivateKmPerYear),
+    sachbezug: sb,
+  };
+}
 
     const rowsEl = document.getElementById('rows');
     const resultsEl = document.getElementById('results');
@@ -138,21 +416,21 @@
     function addRow(data = {}) {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><input type="date" class="f-date" value="${data.date ?? ''}"></td>
-        <td><input type="number" class="f-odoStart" step="1" value="${data.odoStart ?? ''}"></td>
-        <td><input type="number" class="f-odoEnd" step="1" value="${data.odoEnd ?? ''}"></td>
-        <td class="f-dist muted">—</td>
-        <td><select class="f-purpose">${purposeOptions(data.purpose ?? 'business')}</select></td>
-        <td class="route"><input class="f-from" value="${data.from ?? ''}"></td>
-        <td class="route"><input class="f-to" value="${data.to ?? ''}"></td>
-        <td class="route"><input class="f-note" value="${data.note ?? ''}"></td>
-        <td><button class="iconbtn danger f-del" title="Zeile löschen">✕</button></td>`;
+        <td class="date"><span class="lbl">Datum</span><input type="date" class="f-date" value="${data.date ?? ''}"></td>
+        <td><span class="lbl">km Start</span><input type="number" inputmode="numeric" class="f-odoStart" step="1" value="${data.odoStart ?? ''}"></td>
+        <td><span class="lbl">km Ende</span><input type="number" inputmode="numeric" class="f-odoEnd" step="1" value="${data.odoEnd ?? ''}"></td>
+        <td class="f-dist muted"><span class="lbl">Distanz</span><span class="dist-val">—</span></td>
+        <td class="purpose"><span class="lbl">Zweck</span><select class="f-purpose">${purposeOptions(data.purpose ?? 'business')}</select></td>
+        <td class="route"><span class="lbl">Von</span><input class="f-from" value="${data.from ?? ''}"></td>
+        <td class="route"><span class="lbl">Nach</span><input class="f-to" value="${data.to ?? ''}"></td>
+        <td class="note route"><span class="lbl">Notiz</span><input class="f-note" value="${data.note ?? ''}"></td>
+        <td class="delcell"><button class="danger f-del" title="Zeile löschen">Zeile löschen ✕</button></td>`;
       rowsEl.appendChild(tr);
       const upd = () => {
         const s = Number(tr.querySelector('.f-odoStart').value);
         const e = Number(tr.querySelector('.f-odoEnd').value);
         const d = e - s;
-        tr.querySelector('.f-dist').textContent = Number.isFinite(d) && (s || e) ? `${d} km` : '—';
+        tr.querySelector('.dist-val').textContent = Number.isFinite(d) && (s || e) ? `${d} km` : '—';
       };
       tr.querySelector('.f-odoStart').addEventListener('input', upd);
       tr.querySelector('.f-odoEnd').addEventListener('input', upd);
@@ -175,8 +453,9 @@
     function render(res) {
       const s = res.summary;
       const parseErrs = res.parseErrors.map((e) => `<li class="issue error"><span class="tag">Eingabe</span><span>${e}</span></li>`).join('');
+      const rank = { error: 0, warn: 1, info: 2 };
       const issues = res.issues
-        .sort((a, b) => ({ error: 0, warn: 1, info: 2 }[a.severity] - { error: 0, warn: 1, info: 2 }[b.severity]))
+        .slice().sort((a, b) => rank[a.severity] - rank[b.severity])
         .map((i) => `<li class="issue ${i.severity}"><span class="tag">${i.severity}</span><span>${i.message}</span></li>`)
         .join('');
       const issueList = parseErrs + issues;
@@ -189,9 +468,9 @@
           <div class="sb-line"><span>Stufe</span><span class="val">${tierLabel[sb.tier]}</span></div>
           <div class="sb-line"><span>Voller Sachbezug</span><span class="val">${eur(sb.fullMonthly)} / Monat</span></div>
           <div class="sb-line"><span>Halber Sachbezug (≤ ${sb.halfTierMaxPrivateKmPerYear.toLocaleString('de-AT')} km/Jahr privat)</span><span class="val">${sb.halfEligible ? 'anwendbar' : 'nicht anwendbar'}</span></div>
-          <div class="sb-line"><span><strong>Sachbezug effektiv</strong></span><span class="val">${eur(sb.monthly)} / Monat &nbsp;·&nbsp; ${eur(sb.yearly)} / Jahr</span></div>
+          <div class="sb-line"><span><strong>Sachbezug effektiv</strong></span><span class="val">${eur(sb.monthly)} / Monat · ${eur(sb.yearly)} / Jahr</span></div>
           <p class="note">Hochgerechneter Privatanteil: ${km(res.projectedPrivateKmPerYear)}/Jahr (aus ${s.monthsCovered || 0} erfassten Monaten).
-          Grenzwert-Vergleich: CO₂ ${document.getElementById('co2').value} g/km gegen ${sb.co2Threshold} g/km.
+          CO₂-Vergleich: ${document.getElementById('co2').value} g/km gegen Grenzwert ${sb.co2Threshold} g/km.
           Richtwerte laut Sachbezugswerteverordnung — im Zweifel Steuerberatung.</p>
         </div>` : `<p class="note">Bruttolistenpreis eingeben, um den Sachbezug zu berechnen.</p>`;
 
@@ -214,7 +493,6 @@
           ${issueList ? `<ul class="issues">${issueList}</ul>` : '<p class="muted">Keine Beanstandungen. Lückenlose Kette, korrekte Chronologie, plausible Distanzen.</p>'}
         </div>`;
 
-      // Highlight rows referenced by an issue.
       rowsEl.querySelectorAll('tr').forEach((tr) => tr.classList.remove('rowerr'));
       res.issues.filter((i) => i.severity === 'error' && i.index != null).forEach((i) => {
         rowsEl.children[i.index]?.classList.add('rowerr');
@@ -243,7 +521,6 @@
     document.getElementById('loadSample').addEventListener('click', () => { rowsEl.innerHTML = ''; SAMPLE.forEach(addRow); run(); });
     document.getElementById('calc').addEventListener('click', run);
 
-    // Start with the sample so the tool is self-explanatory.
     SAMPLE.forEach(addRow);
     run();
   </script>
