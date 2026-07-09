@@ -1,21 +1,63 @@
 # Kilometerbuch Plausibilitäts-Rechner
 
-Prüft ein **Fahrtenbuch** (mileage logbook) auf Lückenlosigkeit und Konsistenz und berechnet
-den österreichischen **Sachbezug** (benefit-in-kind) aus dem Privatanteil.
+Zwei Werkzeuge in einem:
 
-Komplett **abhängigkeitsfrei**. Kein `npm install`. `index.html` ist ein **single-file
-Build** — komplett in sich geschlossen, damit es **ohne Server und am Handy** läuft. Alles
-läuft lokal — es verlassen keine Daten das Gerät.
+1. **PWA (`pwa/`)** — die installierbare **Handy-App**: Belege fotografieren, km-Stand/Datum
+   per **On-Device-OCR** (Tesseract.js) auslesen, und daraus ein Fahrtenbuch **rückwirkend
+   rekonstruieren** (Segmente zwischen km-Ankern, geschätzter km-Stand pro Belegdatum,
+   Plausibilitäts-Flags, Sachbezug).
+2. **Single-file Tool (`index.html`)** — der **Desktop/No-Server-Rechner**: ein Fahrtenbuch
+   direkt in einer Tabelle eingeben und prüfen lassen.
+
+Beides ist **abhängigkeitsfrei** und rechnet **komplett lokal** — es verlassen keine Daten
+das Gerät. Die Rechenlogik steckt in drei getesteten ES-Modulen (`plausibility.js`,
+`reconstruct.js`, `ocr-parse.js`), die beide Oberflächen teilen.
 
 ```
 kilometerbuch-rechner/
-├── plausibility.js        # reine Kernlogik (Parsing, Checks, Aggregation, Sachbezug) — Quelle
-├── plausibility.test.js   # Unit-Tests (node --test)
-├── index.template.html    # UI-Vorlage mit Platzhalter für die Kernlogik
-├── build.js               # fügt plausibility.js in die Vorlage → index.html
-├── index.html             # ERZEUGT: eigenständige, handy-taugliche Oberfläche
+├── plausibility.js        # Prüfungen + Aggregation + Sachbezug (Quelle, getestet)
+├── reconstruct.js         # Anker-basierte Rekonstruktion (Quelle, getestet)
+├── ocr-parse.js           # OCR-Text → Datum/km-Heuristik (Quelle, getestet)
+├── *.test.js              # Unit-Tests (node --test) — 36 Tests
+├── index.template.html    # Vorlage für das single-file Tool
+├── build.js               # baut index.html + spiegelt Module nach pwa/lib/
+├── index.html             # ERZEUGT: single-file Desktop-Tool
+├── pwa/                    # die installierbare Handy-App (PWA)
+│   ├── index.html         #   App-Shell (3 Tabs: Belege · Rekonstruktion · Fahrtenbuch)
+│   ├── app.js             #   Kamera, IndexedDB, OCR, Rendering
+│   ├── manifest.webmanifest, sw.js, icon.svg
+│   └── lib/               #   ERZEUGT: Kopien der Kernmodule (Offline-Cache)
 └── README.md
 ```
+
+## Die Handy-App (PWA)
+
+Der eigentliche Anwendungsfall: **Fahrtenbuch rückwirkend belegen.** Du hast Ankerpunkte —
+eine Servicerechnung zeigt den km-Stand an einem Datum, Tankbelege zeigen Datum + Ort. Die
+App fotografiert sie, liest per OCR am Gerät Zahl/Datum aus, und rechnet:
+
+- **Segmente** zwischen zwei km-Ankern (km, Tage, Ø km/Tag)
+- **geschätzter km-Stand** an jedem Belegdatum (linear interpoliert) → „am 3.2. in Salzburg,
+  ca. 16.400 km"
+- **Plausibilitäts-Flags** (sinkender km-Stand, unglaubwürdige km/Tag, große Belege-Lücken)
+- **Sachbezug** aus der beruflich/privat-Aufteilung je Segment
+
+**Installieren:** Die App muss über **HTTPS oder localhost** laufen (Service Worker + Kamera).
+
+```bash
+# lokal testen:
+cd kilometerbuch-rechner && node build.js   # erzeugt pwa/lib/
+python3 -m http.server 8000                 # dann http://localhost:8000/pwa/ öffnen
+```
+
+Für die echte Handy-Nutzung online stellen (kostenlos): den Ordner `kilometerbuch-rechner/`
+auf **GitHub Pages** oder **Netlify Drop** legen, am Handy `…/pwa/` öffnen, dann
+**„Zum Home-Bildschirm hinzufügen"** — liegt wie eine echte App am Startbildschirm, läuft
+danach offline.
+
+> OCR-Hinweis: Tesseract.js (+ Sprachdaten) wird beim ersten Auslesen vom CDN geladen und
+> danach vom Service Worker gecacht. Die Erkennung ist eine Hilfe, kein Orakel — **Datum und
+> km-Stand bleiben immer editierbar**, bitte gegen den Beleg prüfen.
 
 ## Am Handy benutzen (ohne Server)
 
@@ -33,8 +75,10 @@ kilometerbuch-rechner/
 
 ## Ändern & neu bauen
 
-Logik wird **nur** in `plausibility.js` gepflegt (das ist die getestete Quelle). Danach die
-single-file `index.html` neu erzeugen:
+Die Logik wird **nur** in den Quell-Modulen im Projektwurzel gepflegt (`plausibility.js`,
+`reconstruct.js`, `ocr-parse.js` — das sind die getesteten Quellen). `node build.js` erzeugt
+danach die single-file `index.html` **und** spiegelt die Module nach `pwa/lib/` (damit der
+Service Worker sie offline cachen kann). Also nach jeder Logik-Änderung einmal:
 
 ```bash
 cd kilometerbuch-rechner
@@ -48,7 +92,7 @@ cd kilometerbuch-rechner
 node --test
 ```
 
-Erwartung: `# pass 16` / `# fail 0`.
+Erwartung: `# pass 36` / `# fail 0`.
 
 **Programmatisch:**
 
@@ -104,7 +148,40 @@ als Privatnutzung). Aus einem Teiljahr-Fahrtenbuch wird der Jahres-Privatanteil 
 Der CO₂-Grenzwert richtet sich nach dem **Erstzulassungsjahr** (Standard 126 g/km für 2025);
 in der Oberfläche anpassbar.
 
-## Eingabeformat
+## Rekonstruktion aus Belegen (`reconstruct.js`)
+
+Für den rückwirkenden Fall: aus Ankerpunkten ein Fahrtenbuch stützen.
+
+**Anker** = ein Beleg mit Datum und mindestens km-Stand **oder** Ort:
+
+```js
+import { reconstruct } from './reconstruct.js';
+
+const res = reconstruct([
+  { date: '2026-01-08', odo: 15200, kind: 'service' },       // km-Anker
+  { date: '2026-02-03', location: 'Salzburg', kind: 'fuel' },// nur Ort → km wird geschätzt
+  { date: '2026-03-15', odo: 18200, kind: 'service' },       // km-Anker
+]);
+
+res.totalKm;    // 3000
+res.segments;   // [{ fromDate, toDate, km, days, kmPerDay }]
+res.anchors;    // jeder Beleg mit estimatedOdo + odoMethod ('exact'|'interpolated'|'extrapolated')
+res.issues;     // Plausibilitäts-Flags
+```
+
+| Code | Schwere | Bedeutung |
+|---|---|---|
+| `ODO_DECREASE` | error | km-Stand sinkt über die Zeit |
+| `IMPLAUSIBLE_RATE` | warn | Ø km/Tag über ein Segment zu hoch (Standard-Grenze 400) |
+| `LARGE_GAP` | warn | > 180 Tage ohne km-Anker → Interpolation unsicher |
+| `SAME_DAY_ODO` | warn | zwei verschiedene km-Stände am selben Tag |
+| `NO_ODO_ANCHOR` / `ONE_ODO_ANCHOR` | info | zu wenige km-Anker für Segmente |
+
+Der km-Stand an einem Belegdatum wird **linear zwischen den umgebenden km-Ankern**
+interpoliert; außerhalb der Anker über die mittlere km/Tag-Rate extrapoliert. So lässt sich
+sagen, **wann man mit welchem km-Stand wo** gewesen sein kann.
+
+## Eingabeformat (Fahrtenbuch-Tool)
 
 Jede Zeile:
 

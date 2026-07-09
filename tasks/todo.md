@@ -4,39 +4,51 @@
 
 ---
 
-## Current Task: Kilometerbuch Plausibilitäts-Rechner
+## Current Task: Kilometerbuch — PWA mit Beleg-OCR & Rekonstruktion
 
 **Started:** 2026-07-09
-**Goal:** A self-contained, dependency-free tool that validates a Fahrtenbuch (mileage
-logbook) for internal consistency (gapless odometer chain, chronology, distance
-sanity) and computes the resulting Austrian Sachbezug (benefit-in-kind) tier and
-monthly amount from the private-use share.
-**User Approval of Plan:** [x] Proceeding (async task; form chosen: standalone HTML + testable ES-module core)
+**Goal:** Eine installierbare Handy-App (PWA), mit der man Belege (Servicerechnung mit
+km-Stand, Tankbelege mit Ort/Datum) fotografiert, per On-Device-OCR (Tesseract.js) Zahl/
+Datum/Ort ausliest, und daraus rückwirkend ein plausibles Fahrtenbuch rekonstruiert:
+Segmente zwischen km-Ankern, geschätzter km-Stand pro Belegdatum, Plausibilitäts-Flags,
+und der resultierende Sachbezug.
+**User Approval of Plan:** [x] Entscheidungen geklärt — Form: PWA; OCR: On-Device (Tesseract.js)
 
 ### Plan
-- [x] Step 1: Pure ES-module core (`plausibility.js`) — parsing, checks, aggregation, Sachbezug
-- [x] Step 2: Unit tests (`plausibility.test.js`) with `node --test`, no external deps
-- [x] Step 3: Standalone HTML UI (`index.html`) — table input, live results, sample data
-- [x] Step 4: README documenting checks, Sachbezug rules, and usage
-- [x] Step 5: Verify tests pass, commit, push to designated branch
+- [x] Step 1: `reconstruct.js` — Anker-basierte Rekonstruktions-Engine (rein, testbar)
+- [x] Step 2: `reconstruct.test.js` + `ocr-parse.js`/`.test.js` — Unit-Tests via `node --test`
+- [x] Step 3: PWA-Grundgerüst: manifest, sw.js (Offline-Cache), icon.svg, index.html
+- [x] Step 4: `pwa/app.js` — 3 Tabs (Belege+Kamera+OCR / Rekonstruktion / Fahrtenbuch+Sachbezug)
+- [x] Step 5: `build.js` erweitert: Kernmodule → `pwa/lib/`
+- [x] Step 6: README/Doku, Syntax-Checks, Tests grün, PWA-Smoke in Chromium, commit, push
 
 ### Progress Notes
-- Repo is the `claude-dev-system` template repo (no build system) → chose zero-dependency
-  approach so the tool runs via `node --test` and by opening `index.html` directly.
-- Austrian Sachbezugswerteverordnung defaults (2% / 1.5% / 0%, CO2 threshold, half-tier at
-  ≤ 6.000 private km/yr) made configurable, not hard-coded assumptions.
+- PWA wird über HTTPS/localhost ausgeliefert (Service Worker nötig) → ES-Module-Importe ok.
+  Kernmodule werden nach `pwa/lib/` kopiert, damit der SW sie im eigenen Scope offline cachen kann.
+- Tesseract.js + WASM + traineddata werden vom CDN geladen und nach Erstnutzung vom SW
+  gecacht (Telefon hat beim Fotografieren ohnehin Netz). Ehrlich: OCR-Genauigkeit auf echten
+  Belegen ist nur am Gerät final beurteilbar — Felder bleiben immer editierbar.
+- Single-file `index.html` (Desktop/No-Server-Tool) bleibt als Fallback erhalten.
+
+### Was hier NICHT verifizierbar ist (Headless-Umgebung)
+- Kamera-Capture, echte OCR-Genauigkeit, Install-Prompt, Offline-Verhalten am Gerät.
+  → Wird per Syntax-Check + Logik-Tests abgesichert; End-to-End braucht ein echtes Handy.
 
 ---
 
 ## Review (filled at end of task)
 
 **Completed:** 2026-07-09
-**Outcome:** Delivered `kilometerbuch-rechner/` with core logic, tests (all green),
-standalone UI, and docs.
-**Deviations from plan:** None material.
-**Lessons captured:** None proposed.
-**Bugs surfaced:** None.
-**Next:** Optional — wire CO2-threshold table for older first-registration years; add CSV import.
+**Outcome:** PWA (`pwa/`) mit Beleg-Erfassung (Kamera + IndexedDB), On-Device-OCR (Tesseract.js)
+inkl. getesteter Text-Heuristik, Rekonstruktions-Engine und Sachbezug. 36 Unit-Tests grün;
+End-to-End-Smoke im echten Chromium bestanden (Boot, Belege, Rekonstruktion, Sachbezug, keine
+Konsolenfehler).
+**Deviations from plan:** OCR-Text-Extraktion als eigenes Modul `ocr-parse.js` ausgelagert,
+damit die Heuristik unit-testbar ist (die Bild-OCR selbst bleibt geräteabhängig).
+**Lessons captured:** Keine vorgeschlagen.
+**Bugs surfaced:** Keine.
+**Next:** PNG-App-Icons (statt SVG) für iOS-Feinschliff; optional CSV/Foto-Export;
+CO₂-Grenzwert-Tabelle je Erstzulassungsjahr; echte Geräte-Tests für OCR-Genauigkeit.
 
 ---
 

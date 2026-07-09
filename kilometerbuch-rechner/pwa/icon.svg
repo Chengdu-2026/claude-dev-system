@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#1f6fe5"/>
+  <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round">
+    <path d="M136 320 a120 120 0 0 1 240 0" />
+    <path d="M256 320 l70 -62" stroke-width="30"/>
+  </g>
+  <circle cx="256" cy="320" r="20" fill="#ffffff"/>
+  <text x="256" y="416" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+        font-size="88" font-weight="700" fill="#ffffff" text-anchor="middle">km</text>
+</svg>

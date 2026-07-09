@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" href="./icon.svg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KM-Buch" />
+  <title>Kilometerbuch Rechner</title>
+  <style>
+    :root {
+      --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --border: #2a2f3a;
+      --text: #e6e9ef; --muted: #9aa3b2; --accent: #4f9dff;
+      --error: #ff6b6b; --warn: #ffb454; --info: #6fb2ff; --ok: #4cd07d;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f6f8; --panel: #ffffff; --panel2: #f0f2f5; --border: #d9dde3;
+        --text: #1b1f27; --muted: #5b6472; --accent: #1f6fe5;
+        --error: #d13b3b; --warn: #b8730c; --info: #1f6fe5; --ok: #1f9d57;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    header {
+      position: sticky; top: 0; z-index: 5; background: var(--bg);
+      padding: calc(env(safe-area-inset-top) + 12px) 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { font-size: 18px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+    header img { width: 26px; height: 26px; border-radius: 7px; }
+    .tabs { display: flex; gap: 4px; }
+    .tabs button {
+      flex: 1; background: none; border: none; border-bottom: 2px solid transparent;
+      color: var(--muted); font: inherit; font-size: 14px; padding: 10px 4px; cursor: pointer;
+    }
+    .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+    main { padding: 16px; padding-bottom: calc(env(safe-area-inset-bottom) + 32px); max-width: 760px; margin: 0 auto; }
+    section[hidden] { display: none; }
+
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; background: var(--panel2); border: 1px solid var(--border);
+      color: var(--text); font: inherit; border-radius: 8px; padding: 10px; min-height: 44px;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .field { margin-bottom: 10px; }
+
+    button.btn {
+      background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+      font: inherit; border-radius: 10px; padding: 12px 16px; min-height: 48px; cursor: pointer; width: 100%;
+    }
+    button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.btn.small { min-height: 40px; padding: 8px 12px; font-size: 14px; width: auto; }
+    button.btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, var(--border)); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    .beleg { display: grid; grid-template-columns: 84px 1fr; gap: 12px; }
+    .beleg .thumb {
+      width: 84px; height: 84px; border-radius: 10px; object-fit: cover; background: var(--panel2);
+      border: 1px solid var(--border); display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 12px; text-align: center;
+    }
+    .kindpill { font-size: 11px; color: var(--muted); }
+    .ocrstatus { font-size: 12px; color: var(--info); margin-top: 6px; min-height: 16px; }
+
+    .segment { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--panel2); }
+    .segment .head { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; margin-bottom: 6px; flex-wrap: wrap; }
+    .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 3px 0; }
+    .kv .v { font-weight: 600; }
+    .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
+    .badge.interpolated { color: var(--info); }
+    .badge.extrapolated { color: var(--warn); }
+    .badge.exact { color: var(--ok); }
+
+    .issues { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .issue { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); font-size: 14px; }
+    .issue .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; flex: 0 0 auto; height: fit-content; }
+    .issue.error .tag { background: color-mix(in srgb, var(--error) 20%, transparent); color: var(--error); }
+    .issue.warn .tag { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+    .issue.info .tag { background: color-mix(in srgb, var(--info) 20%, transparent); color: var(--info); }
+
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .card .k { font-size: 12px; color: var(--muted); }
+    .card .v { font-size: 19px; font-weight: 700; margin-top: 2px; }
+    .empty { color: var(--muted); text-align: center; padding: 24px 8px; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .sb-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .sb-line:last-child { border-bottom: none; } .sb-line .val { font-weight: 600; text-align: right; }
+    .hint { background: color-mix(in srgb, var(--info) 12%, transparent); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--border)); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--text); margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><img src="./icon.svg" alt="" /> Kilometerbuch Rechner</h1>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="belege">Belege</button>
+      <button role="tab" aria-selected="false" data-tab="rekon">Rekonstruktion</button>
+      <button role="tab" aria-selected="false" data-tab="buch">Fahrtenbuch</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="tab-belege">
+      <div class="hint">Fotografiere Belege mit km-Stand (Servicerechnung) oder Ort/Datum (Tankbeleg).
+        Die App liest Zahl &amp; Datum per OCR am Gerät aus — du kannst alles korrigieren. Nichts wird hochgeladen.</div>
+      <button class="btn primary" id="addPhoto">📷 Beleg fotografieren / auswählen</button>
+      <input type="file" id="fileInput" accept="image/*" capture="environment" hidden />
+      <div id="belegList"></div>
+    </section>
+
+    <section id="tab-rekon" hidden></section>
+
+    <section id="tab-buch" hidden></section>
+  </main>
+
+  <script>
+    // Service Worker registrieren (nur über https/localhost aktiv).
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

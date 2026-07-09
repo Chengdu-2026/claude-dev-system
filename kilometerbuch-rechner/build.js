@@ -6,12 +6,21 @@
 //
 // Aufruf:  node build.js
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const PLACEHOLDER = '/*__PLAUSIBILITY_CORE__*/';
+
+// Getestete Kernmodule (Quelle) in den PWA-Ordner spiegeln, damit der Service Worker sie
+// in seinem eigenen Scope offline cachen kann. Einzige Quelle bleibt die Projektwurzel.
+const LIB_MODULES = ['plausibility.js', 'reconstruct.js', 'ocr-parse.js'];
+mkdirSync(join(dir, 'pwa', 'lib'), { recursive: true });
+for (const mod of LIB_MODULES) {
+  copyFileSync(join(dir, mod), join(dir, 'pwa', 'lib', mod));
+}
+console.log(`pwa/lib/ aktualisiert: ${LIB_MODULES.join(', ')}`);
 
 const core = readFileSync(join(dir, 'plausibility.js'), 'utf8')
   .replace(/^export\s*\{[^}]*\};?\s*$/gm, '') // Sammel-Export am Dateiende entfernen
