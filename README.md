@@ -154,6 +154,45 @@ Strukturierter Report mit:
 
 ---
 
+## Remote-Betrieb (Web / Handy / Scheduled)
+
+Claude Code läuft nicht nur im lokalen Terminal, sondern auch über `claude.ai/code`, die Mobile-App, GitHub Actions oder geplante Routines. Dann arbeitet der Agent in einem **Wegwerf-Container**: frischer Clone beim Start, weg nach Inaktivität.
+
+Die Regeln dafür stehen in **CLAUDE.md §13** und gelten *zusätzlich* zu §1–§12 — bei Konflikt gewinnt §13.
+
+### Was sich ändert
+
+| Thema | Lokal | Remote |
+|---|---|---|
+| Push | nur nach deinem OK | **Pflicht** auf den Session-Branch `claude/<topic>` — sonst ist die Arbeit weg |
+| `main` / `develop` | geschützt | geschützt (unverändert, nur mit explizitem OK) |
+| Stash | erlaubt | **verboten** — stirbt mit dem Container. Stattdessen `wip:`-Commit + Push |
+| Dev-Links | `http://localhost:3000/...` | existiert für dich nicht → `Dev-Link: n/a (remote session)` |
+| Deploy / Migration | nach Playbook | **nie** — wird vorbereitet und an dich übergeben |
+| Rückfragen | mid-task verboten | erst recht: Antwort kann Stunden dauern, Container evtl. schon tot |
+| Session-Ende | commit + push | commit + push + **Handover-Block** im Report |
+
+### Warum Push hier Pflicht ist
+
+Lokal ist Push eine Veröffentlichung — deshalb braucht er dein OK. Remote ist Push das **Speichern**. Ein nicht gepushter Commit im Container ist wie eine ungespeicherte Datei bei Stromausfall. Deshalb: Feature-Branch ist vorab freigegeben, alles andere (main, develop, PR, force-push, merge) weiterhin nicht.
+
+### Interaktive Befehle funktionieren nicht
+
+Alles was auf stdin wartet, hängt sich remote auf — inklusive `bootstrap.sh --existing` (nutzt `read -p`) und `npm init playwright@latest`. Remote also nur den nicht-interaktiven Weg gehen oder die Schritte einzeln mit File-Tools nachbauen.
+
+### Nachweise statt Screenshots
+
+Du siehst kein Terminal und keinen Browser. Der Agent belegt Ergebnisse deshalb mit Command-Output im Report (Tests, Type-Check, Build), verlinkt die Spec-Datei statt eines Trace-Files (Traces sind gitignored und sterben mit dem Container) und prüft CI auf dem gepushten Branch, bevor er „grün" behauptet.
+
+### Geplante Läufe (Routines)
+
+- Prompt startet **ohne** Chat-Historie → muss für sich allein verständlich sein.
+- Unbeaufsichtigt erlaubt: Recherche, Tests, Dependency-Checks, Entwürfe nach `tasks/`.
+- Unbeaufsichtigt verboten: Deploy, Migration, Push auf `main`.
+- Jeder Lauf endet mit Push — sonst hat er nie stattgefunden.
+
+---
+
 ## Phase-1-Schutz (immer aktiv)
 
 | Schutz | Wie |
@@ -164,6 +203,7 @@ Strukturierter Report mit:
 | RLS-Lücken | Pflicht-Tests pro Multi-Tenant-Resource |
 | VPS-Tot | `recovery.md` mit Playbooks |
 | Lost-Work | End-of-Session-Push als Hard-Rule |
+| Remote-Session verpufft | Push auf Feature-Branch = Pflicht (§13.3), Handover-Block im Report (§13.8) |
 
 ---
 

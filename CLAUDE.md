@@ -342,7 +342,64 @@ Reminder to user if forgotten.
 
 ---
 
-## 13. Cost Awareness
+## 13. Remote Operation (Web / Mobile / Scheduled) 🔴 CRITICAL
+
+Applies whenever this repo is worked on from claude.ai/code, the mobile app, a GitHub Action, or a scheduled routine — i.e. **not** from the user's local terminal.
+
+### 13.1 Detect the mode first
+At session start, determine where you run:
+- Local terminal → default rules (§1–§12) apply unchanged.
+- Remote container → everything in §13 applies **on top of** them and wins on conflict.
+
+Signals for remote: fresh clone with no local artifacts, no running dev server, `origin` reachable but no `.env`, a pre-assigned working branch like `claude/<topic>-<hash>`.
+
+### 13.2 The container is ephemeral
+- The repo was cloned fresh when the container started, and the container is reclaimed after inactivity.
+- **Nothing survives that is not pushed.** Not commits, not notes, not test output, not `tasks/*.md` edits.
+- No user `.env`, no local database, no VPS access, no browser the user can look into.
+- Never tell the user to "open http://localhost:3000" — that URL does not exist for them in this mode.
+
+### 13.3 Push rules (overrides §1 and §12.2)
+- Working branch is the one assigned for the session (`claude/<topic>`). Create it locally if missing.
+- **Push to the assigned branch is pre-approved and mandatory** — it is the only save mechanism. Push after every completed batch, not only at session end.
+- **Still requires explicit user approval:** pushing to `main` or `develop`, force-push, opening a PR, merging, deleting remote branches.
+- `git push -u origin <branch>`. On network failure retry 4× with backoff (2s/4s/8s/16s).
+- If work is not in shape to push: commit it on the branch anyway with a `wip:` prefix and say so in the report. **Never stash remotely** — a stash dies with the container.
+
+### 13.4 Deploy and DB stay local 🔴
+Remote sessions **never** deploy, never run migrations against staging or production, never rotate secrets, never touch the VPS. §8 and §9 require backup confirmation, smoke tests and a ready rollback that a throwaway container cannot verify. Prepare the migration/deploy change, push it, and hand the execution to the user.
+
+### 13.5 Verification without a screen
+The user cannot see your terminal and cannot click a dev link. Therefore:
+- Prove correctness with commands whose output you paste into the report (test run, type-check, build).
+- Bug entries created remotely: replace **Dev-Link** with `Dev-Link: n/a (remote session)` and keep **Source-Link** — that one works from anywhere.
+- Playwright traces are gitignored and die with the container. Reference the spec file path and the command the user runs locally instead: `npx playwright test e2e/bugs/BUG-042-*.spec.ts`.
+- CI on the pushed branch is the closest thing to a shared screen — check it before claiming green.
+
+### 13.6 No interactive commands
+Nothing that waits for stdin will ever be answered. That includes `bootstrap.sh --existing` (it uses `read -p`), `npm init playwright@latest`, `git rebase -i`, and any prompt-based CLI. Use non-interactive flags, or do the equivalent step by step with file tools.
+
+### 13.7 Questions cost a full session
+§1 (no mid-task questions) is harder here: a remote round-trip may take hours, and the container may be gone before the answer arrives. So:
+- Ask everything **before** starting, in one batch.
+- Mid-task ambiguity → pick the reversible option, document the assumption in `tasks/todo.md`, push, and flag it in the report. Do not idle waiting.
+- Blocking architectural ambiguity → write findings to `tasks/todo.md`, **push**, then report. Never end a remote session with the analysis only in chat.
+
+### 13.8 End of a remote session
+Non-negotiable order:
+1. Commit everything (atomic, conventional).
+2. Secret pre-commit scan per §7.2.
+3. Push to the assigned branch.
+4. End-of-task report per §15, plus the **Handover** block (§15 makes it mandatory in remote mode): branch name, last commit SHA, what is done, what is open, exact command to continue.
+
+### 13.9 Scheduled / unattended runs
+- A scheduled prompt starts with **no conversation history** — it must be self-contained. Write it that way when you create one.
+- Unattended runs may only do work that is safe without a human: research, tests, dependency checks, drafting into `tasks/`. Never deploy, migrate, or push to `main`.
+- Every unattended run ends with a push, or its work never existed.
+
+---
+
+## 14. Cost Awareness
 
 - Subagent calls cost tokens. Use them, but cap at 5/task without approval.
 - Long context costs more — keep main context lean.
@@ -351,7 +408,7 @@ Reminder to user if forgotten.
 
 ---
 
-## 14. End-of-Task Report
+## 15. End-of-Task Report
 
 After every batch, deliver in this format:
 
@@ -389,13 +446,19 @@ After every batch, deliver in this format:
 ### 💡 Inbox Items
 - New bugs found: BUG-043 (in inbox), BUG-044 (in inbox)
 - Feature ideas captured: F-NEW-105 (in backlog)
+
+### 🔌 Handover (remote sessions only — mandatory, see §13.8)
+- Branch: `claude/foo-bar` @ `a1b2c3d` (pushed)
+- Done: X, Y
+- Open: Z (why)
+- Continue with: `git fetch origin claude/foo-bar && git checkout claude/foo-bar`
 ```
 
 **No mid-task chatter. This report is the single deliverable per batch.**
 
 ---
 
-## 15. Core Principles
+## 16. Core Principles
 
 - **Simplicity First.** Make every change as simple as possible. Minimal code impact.
 - **No Laziness.** Find root causes. No temporary fixes. Senior dev standards.
